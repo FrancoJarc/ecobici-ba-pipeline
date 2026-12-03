@@ -18,15 +18,13 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from src.config import PROCESSED_DIR
+from src.config import LAT_CABA, LON_CABA, PROCESSED_DIR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 log = logging.getLogger("validate")
 
 CHUNK_FILAS = 500_000
 VIAJES_MINIMOS_POR_MES = 50_000  # el mes más bajo de 2025 tuvo ~150 mil
-LAT_CABA = (-34.75, -34.50)
-LON_CABA = (-58.55, -58.30)
 
 
 @dataclass
@@ -37,11 +35,11 @@ class Resultado:
     critica: bool = True
 
 
-def validar_viajes(anio: int, ids_estaciones: set) -> list[Resultado]:
+def validar_viajes(anio: int, ids_estaciones: set, ids_no_operativas: set) -> list[Resultado]:
     ruta = PROCESSED_DIR / f"viajes_{anio}.csv"
     vistos: set = set()
     duplicados = nulos_clave = destino_antes = fuera_de_anio = sin_estacion = 0
-    duracion_invalida = filas = 0
+    duracion_invalida = filas = a_no_operativas = 0
     por_mes = pd.Series(dtype="int64")
 
     for chunk in pd.read_csv(ruta, chunksize=CHUNK_FILAS,
@@ -59,6 +57,8 @@ def validar_viajes(anio: int, ids_estaciones: set) -> list[Resultado]:
         sin_estacion += int((~chunk["id_estacion_origen"].isin(ids_estaciones)
                              | ~chunk["id_estacion_destino"].isin(ids_estaciones)).sum())
         duracion_invalida += int((~chunk["duracion_valida"]).sum())
+        a_no_operativas += int((chunk["id_estacion_origen"].isin(ids_no_operativas)
+                                | chunk["id_estacion_destino"].isin(ids_no_operativas)).sum())
         por_mes = por_mes.add(chunk["fecha_origen"].dt.month.value_counts(), fill_value=0)
 
     meses_bajos = sorted(int(m) for m in range(1, 13)
@@ -74,22 +74,28 @@ def validar_viajes(anio: int, ids_estaciones: set) -> list[Resultado]:
                   f"meses bajo {VIAJES_MINIMOS_POR_MES:,}: {meses_bajos or 'ninguno'}"),
         Resultado("viajes: duración fuera de 1 s - 24 h (marcadas con flag)", True,
                   f"{duracion_invalida} filas", critica=False),
+        Resultado("viajes: desde o hacia estaciones no operativas", a_no_operativas == 0,
+                  f"{a_no_operativas} filas (excluir en el análisis)", critica=False),
         Resultado("viajes: total de filas", filas > 0, f"{filas:,}", critica=False),
     ]
 
 
-def validar_estaciones(anio: int) -> tuple[list[Resultado], set]:
+def validar_estaciones(anio: int) -> tuple[list[Resultado], set, set]:
     df = pd.read_csv(PROCESSED_DIR / f"estaciones_{anio}.csv")
-    fuera = ~df["lat"].between(*LAT_CABA) | ~df["lon"].between(*LON_CABA)
+    operativas = df[df["es_operativa"]]
+    incompletas = operativas[["nombre", "lat", "lon"]].isna().any(axis=1)
+    fuera = ~operativas["lat"].between(*LAT_CABA) | ~operativas["lon"].between(*LON_CABA)
+    no_operativas = df.loc[~df["es_operativa"], "nombre"].tolist()
     return [
         Resultado("estaciones: id único", df["id_estacion"].is_unique,
                   f"{df['id_estacion'].duplicated().sum()} duplicados"),
-        Resultado("estaciones: nombre y coordenadas completos",
-                  not df[["nombre", "lat", "lon"]].isna().any().any(),
-                  f"{df[['nombre', 'lat', 'lon']].isna().any(axis=1).sum()} filas incompletas"),
-        Resultado("estaciones: coordenadas dentro de CABA", not fuera.any(),
-                  f"{int(fuera.sum())} fuera del rango", critica=False),
-    ], set(df["id_estacion"])
+        Resultado("estaciones operativas: nombre y coordenadas completos", not incompletas.any(),
+                  f"{int(incompletas.sum())} filas incompletas"),
+        Resultado("estaciones operativas: coordenadas dentro de CABA", not fuera.any(),
+                  f"{int(fuera.sum())} fuera del rango"),
+        Resultado("estaciones no operativas (depósitos, sin ubicación)", not no_operativas,
+                  f"{len(no_operativas)}: {no_operativas}", critica=False),
+    ], set(df["id_estacion"]), set(df.loc[~df["es_operativa"], "id_estacion"])
 
 
 def validar_usuarios(anio: int) -> list[Resultado]:
@@ -109,8 +115,8 @@ def main() -> None:
     parser.add_argument("--anio", type=int, default=2025)
     args = parser.parse_args()
 
-    resultados, ids_estaciones = validar_estaciones(args.anio)
-    resultados += validar_viajes(args.anio, ids_estaciones)
+    resultados, ids_estaciones, ids_no_operativas = validar_estaciones(args.anio)
+    resultados += validar_viajes(args.anio, ids_estaciones, ids_no_operativas)
     resultados += validar_usuarios(args.anio)
 
     for r in resultados:

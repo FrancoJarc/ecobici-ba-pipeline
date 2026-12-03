@@ -81,6 +81,9 @@ Decisiones principales:
 - **Los atributos de estación salen de la tabla de viajes.** Los viajes solo guardan el ID; nombre y
   coordenadas viven en una única tabla. Así se resuelven los renombres y los nulos
   (7 estaciones con más de un nombre en el año) en un solo lugar.
+- **Estaciones no operativas.** Una "estación" (`[Valet] Galpón`) tiene coordenadas 0,0 y solo
+  recibe viajes: es un depósito del operador. Se marca `es_operativa = false` y sus 176 viajes
+  quedan identificables para excluirlos del análisis.
 - **Flags en vez de borrar.** Los viajes de más de 24 h y los de ida y vuelta se conservan
   marcados; el análisis decide si los excluye. Solo se descartan filas que no se pueden usar:
   sin estación de destino, con fechas ilegibles o con IDs inválidos.
@@ -127,6 +130,12 @@ python -m src.profile_raw --anio 2025   # perfilado de los archivos crudos
 python -m src.clean --anio 2025         # genera data/processed/
 python -m src.validate --anio 2025      # controles de calidad
 ```
+
+`extract` descarga con `requests` y, si la conexión se corta, reintenta con `curl`. El
+balanceador del CDN de la Ciudad corta el handshake TLS de OpenSSL (el que usa Python) mientras
+que `curl` con el TLS del sistema operativo descarga sin problemas. Si ninguno de los dos
+funciona, los archivos se pueden bajar a mano desde el portal y copiar a `data/raw/` con los
+nombres `recorridos_2025.csv` y `usuarios_2025.csv`.
 
 `extract` es idempotente: si los archivos ya existen no los vuelve a descargar (`--forzar` para
 reemplazarlos). La descarga se hace a un archivo temporal y se renombra al terminar, así un corte

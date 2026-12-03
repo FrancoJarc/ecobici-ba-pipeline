@@ -15,7 +15,7 @@ Diseño:
 import argparse
 import logging
 import shutil
-import time
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -29,36 +29,45 @@ log = logging.getLogger("extract")
 CHUNK_BYTES = 1024 * 1024  # 1 MB
 TIMEOUT_S = 60
 REINTENTOS = 3
-# Con el User-Agent por defecto de requests, el CDN de la Ciudad cortó la conexión
-# durante el handshake TLS, mientras que la misma URL descarga bien desde un navegador.
-# Se envía un User-Agent de navegador y se reintenta ante cortes de red.
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+# El balanceador del CDN de la Ciudad corta el handshake TLS de OpenSSL (el que usa
+# Python/requests) con un reset, antes de cualquier intercambio HTTP. curl con el TLS
+# del sistema operativo (Schannel en Windows) descarga sin problemas. Por eso se
+# intenta primero con requests y, si la conexión se corta, se usa curl como respaldo.
+CURL = shutil.which("curl")
+
+
+def _descargar_requests(url: str, temporal: Path) -> None:
+    with requests.get(url, stream=True, timeout=TIMEOUT_S) as resp:
+        resp.raise_for_status()
+        with open(temporal, "wb") as f:
+            for chunk in resp.iter_content(chunk_size=CHUNK_BYTES):
+                f.write(chunk)
+
+
+def _descargar_curl(url: str, temporal: Path) -> None:
+    subprocess.run(
+        [CURL, "--fail", "--location", "--silent", "--show-error",
+         "--retry", str(REINTENTOS), "--output", str(temporal), url],
+        check=True,
     )
-}
 
 
 def descargar(url: str, destino: Path) -> Path:
     """Descarga `url` en `destino` de forma atómica (temporal + rename)."""
     temporal = destino.with_suffix(destino.suffix + ".part")
-    for intento in range(1, REINTENTOS + 1):
+    log.info("Descargando %s", url)
+    try:
+        _descargar_requests(url, temporal)
+    except requests.ConnectionError as e:
+        temporal.unlink(missing_ok=True)
+        if CURL is None:
+            raise RuntimeError("requests no pudo conectar y curl no está instalado") from e
+        log.warning("requests no pudo conectar (%s). Se reintenta con curl.", type(e).__name__)
         try:
-            log.info("Descargando %s (intento %s/%s)", url, intento, REINTENTOS)
-            with requests.get(url, stream=True, timeout=TIMEOUT_S, headers=HEADERS) as resp:
-                resp.raise_for_status()
-                with open(temporal, "wb") as f:
-                    for chunk in resp.iter_content(chunk_size=CHUNK_BYTES):
-                        f.write(chunk)
-            break
-        except requests.RequestException as e:
+            _descargar_curl(url, temporal)
+        except subprocess.CalledProcessError:
             temporal.unlink(missing_ok=True)
-            if intento == REINTENTOS:
-                raise
-            espera = 2 ** intento
-            log.warning("Falló la descarga (%s). Reintento en %s s", e, espera)
-            time.sleep(espera)
+            raise
     temporal.replace(destino)
     log.info("Guardado %s (%.1f MB)", destino.name, destino.stat().st_size / 1024**2)
     return destino

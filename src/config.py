@@ -21,3 +21,7 @@ FUENTES = {
         "usuarios": f"{BASE_URL}/usuarios_ecobici_2025.csv",
     },
 }
+
+# Rectángulo que contiene a la Ciudad de Buenos Aires, para validar coordenadas.
+LAT_CABA = (-34.75, -34.50)
+LON_CABA = (-58.55, -58.30)

@@ -19,7 +19,7 @@ import logging
 
 import pandas as pd
 
-from src.config import PROCESSED_DIR, RAW_DIR
+from src.config import LAT_CABA, LON_CABA, PROCESSED_DIR, RAW_DIR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 log = logging.getLogger("clean")
@@ -147,7 +147,16 @@ def limpiar_recorridos(anio: int) -> None:
 
     dim = (pd.concat(estaciones).sort_values("visto").groupby("id_estacion").tail(1)
            .drop(columns="visto").sort_values("id_estacion"))
+    # Estaciones sin ubicación válida (p. ej. "[Valet] Galpón", con lat/lon 0,0) son
+    # depósitos del operador, no estaciones públicas: se conservan marcadas como no
+    # operativas, sin coordenadas, para poder excluir sus viajes en el análisis.
+    en_caba = dim["lat"].between(*LAT_CABA) & dim["lon"].between(*LON_CABA)
+    dim.loc[~en_caba, ["lat", "lon"]] = None
+    dim["es_operativa"] = en_caba
     dim.to_csv(PROCESSED_DIR / f"estaciones_{anio}.csv", index=False)
+    if (~en_caba).any():
+        log.warning("Estaciones no operativas (sin ubicación válida): %s",
+                    dim.loc[~en_caba, ["id_estacion", "nombre"]].to_dict("records"))
 
     log.info("Viajes: %s leídos, %s escritos, descartes: %s", f"{leidas:,}", f"{escritas:,}", descartes)
     log.info("Estaciones: %s", len(dim))

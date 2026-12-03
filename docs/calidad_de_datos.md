@@ -18,6 +18,7 @@ Estos hallazgos definen las reglas de la etapa de limpieza y validación.
 | Duraciones mayores a 24 h (máximo 1.994.263 s ≈ 23 días). | 398 viajes | Marcar como inválidos y excluir del análisis de duración. |
 | Duración mínima de 61 s: no hay viajes de menos de un minuto. | — | Indica un filtro previo en la fuente. Se documenta. |
 | Viajes con la misma estación de origen y destino. | 275.733 (8,7 %) | Se conservan: pueden ser paseos o retiros fallidos. Se marcan con un flag. |
+| Estación `510 - [Valet] Galpón` con coordenadas 0,0: es un depósito del operador, no una estación pública. | 1 estación; 176 viajes (todos como destino) | Marcar `es_operativa = false` y dejar sus coordenadas en nulo. Esos viajes se excluyen del análisis. |
 | `género` nulo. | 8.601 | Imputar como `SIN DATO`. |
 | Estación de origen sin nombre ni coordenadas. | 18 | Completar desde la tabla de estaciones por ID. |
 | Estación de destino sin nombre o coordenadas. | 29; 1 sin ID | Completar por ID; descartar el viaje sin ID de destino. |
