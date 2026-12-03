@@ -24,8 +24,8 @@ Detalle de cada pregunta, métricas, alcance y limitaciones: [`docs/problema_de_
 |-------|--------|
 | 0. Problema de negocio y selección de datos | ✅ |
 | 1. Entendimiento y perfilado de datos | ✅ [hallazgos](docs/calidad_de_datos.md) |
-| 2. Extracción | 🟡 script listo ([`src/extract.py`](src/extract.py)) |
-| 3. Limpieza y validación | ⏳ |
+| 2. Extracción | ✅ [`src/extract.py`](src/extract.py) |
+| 3. Limpieza y validación | ✅ [`src/clean.py`](src/clean.py), [`src/validate.py`](src/validate.py) |
 | 4. Modelo y carga en PostgreSQL | ⏳ |
 | 5. Análisis en SQL | ⏳ |
 | 6. Dashboard en Tableau | ⏳ |
@@ -62,6 +62,31 @@ Resumen del perfilado (detalle completo en [`docs/calidad_de_datos.md`](docs/cal
 - Edades imposibles en usuarios (−41, 981).
 - El 27 % de los usuarios registrados en 2025 no registra viajes en el año.
 
+## Limpieza y validación
+
+`clean.py` aplica las reglas definidas en el perfilado y genera tres tablas en `data/processed/`:
+
+| Tabla | Grano | Contenido |
+|-------|-------|-----------|
+| `viajes_2025.csv` | un viaje | Claves (recorrido, estaciones, usuario), fechas, duración en segundos, modelo, género y dos flags: `es_ida_vuelta` y `duracion_valida`. |
+| `estaciones_2025.csv` | una estación | Nombre, dirección y coordenadas canónicos: el registro más reciente con datos completos. |
+| `usuarios_2025.csv` | un usuario | Género, edad (nula si es inválida), fecha y hora de alta, tiene DNI. |
+
+Decisiones principales:
+
+- **Los atributos de estación salen de la tabla de viajes.** Los viajes solo guardan el ID; nombre y
+  coordenadas viven en una única tabla. Así se resuelven los renombres y los nulos
+  (7 estaciones con más de un nombre en el año) en un solo lugar.
+- **Flags en vez de borrar.** Los viajes de más de 24 h y los de ida y vuelta se conservan
+  marcados; el análisis decide si los excluye. Solo se descartan filas que no se pueden usar:
+  sin estación de destino, con fechas ilegibles o con IDs inválidos.
+- **Procesamiento por chunks** de 400 mil filas, para que el uso de memoria no dependa del tamaño del archivo.
+
+`validate.py` corre reglas críticas (unicidad, claves sin nulos, destino posterior al origen,
+fechas dentro del año, integridad referencial con estaciones, los 12 meses con volumen esperado)
+y advertencias (duraciones fuera de rango, edades nulas, coordenadas fuera de CABA). Si falla una
+regla crítica, termina con código 1 para que nada posterior cargue datos inválidos.
+
 ## Estructura del repositorio
 
 ```
@@ -75,7 +100,9 @@ ecobici-ba-pipeline/
 ├── src/
 │   ├── config.py       # Rutas y URLs de las fuentes
 │   ├── extract.py      # Descarga de datos (idempotente)
-│   └── profile_raw.py  # Perfilado de los archivos crudos
+│   ├── profile_raw.py  # Perfilado de los archivos crudos
+│   ├── clean.py        # Limpieza y modelado en tablas
+│   └── validate.py     # Reglas de calidad previas a la carga
 ├── .env.example        # Variables de entorno necesarias (credenciales de PostgreSQL)
 └── requirements.txt
 ```
@@ -93,6 +120,8 @@ pip install -r requirements.txt
 
 python -m src.extract --anio 2025       # descarga a data/raw/
 python -m src.profile_raw --anio 2025   # perfilado de los archivos crudos
+python -m src.clean --anio 2025         # genera data/processed/
+python -m src.validate --anio 2025      # controles de calidad
 ```
 
 `extract` es idempotente: si los archivos ya existen no los vuelve a descargar (`--forzar` para
