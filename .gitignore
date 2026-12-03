@@ -1,0 +1,24 @@
+# Datos: no se versionan. Se regeneran con `python -m src.extract`.
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+
+# Credenciales
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Tableau
+*.twbr
+*.tdsx
