@@ -29,10 +29,9 @@ log = logging.getLogger("extract")
 CHUNK_BYTES = 1024 * 1024  # 1 MB
 TIMEOUT_S = 60
 REINTENTOS = 3
-# El balanceador del CDN de la Ciudad corta el handshake TLS de OpenSSL (el que usa
-# Python/requests) con un reset, antes de cualquier intercambio HTTP. curl con el TLS
-# del sistema operativo (Schannel en Windows) descarga sin problemas. Por eso se
-# intenta primero con requests y, si la conexión se corta, se usa curl como respaldo.
+# En algunas pruebas el CDN de la Ciudad cortó el handshake TLS de requests (OpenSSL)
+# mientras curl, con el TLS del sistema operativo, respondía bien; en otras requests
+# funcionó. Por eso se intenta primero con requests y, si la conexión se corta, con curl.
 CURL = shutil.which("curl")
 
 
@@ -56,6 +55,7 @@ def descargar(url: str, destino: Path) -> Path:
     """Descarga `url` en `destino` de forma atómica (temporal + rename)."""
     temporal = destino.with_suffix(destino.suffix + ".part")
     log.info("Descargando %s", url)
+    metodo = "requests"
     try:
         _descargar_requests(url, temporal)
     except requests.ConnectionError as e:
@@ -63,13 +63,14 @@ def descargar(url: str, destino: Path) -> Path:
         if CURL is None:
             raise RuntimeError("requests no pudo conectar y curl no está instalado") from e
         log.warning("requests no pudo conectar (%s). Se reintenta con curl.", type(e).__name__)
+        metodo = "curl"
         try:
             _descargar_curl(url, temporal)
         except subprocess.CalledProcessError:
             temporal.unlink(missing_ok=True)
             raise
     temporal.replace(destino)
-    log.info("Guardado %s (%.1f MB)", destino.name, destino.stat().st_size / 1024**2)
+    log.info("Guardado %s (%.1f MB, vía %s)", destino.name, destino.stat().st_size / 1024**2, metodo)
     return destino
 
 

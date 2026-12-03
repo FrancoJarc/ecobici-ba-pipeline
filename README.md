@@ -131,9 +131,10 @@ python -m src.clean --anio 2025         # genera data/processed/
 python -m src.validate --anio 2025      # controles de calidad
 ```
 
-`extract` descarga con `requests` y, si la conexión se corta, reintenta con `curl`. El
-balanceador del CDN de la Ciudad corta el handshake TLS de OpenSSL (el que usa Python) mientras
-que `curl` con el TLS del sistema operativo descarga sin problemas. Si ninguno de los dos
+`extract` descarga con `requests` y, si la conexión se corta, reintenta con `curl`. En las
+pruebas, el CDN de la Ciudad cortó de forma intermitente el handshake TLS de Python mientras
+`curl` respondía bien. La descarga del pipeline se verificó contra los archivos bajados a mano
+desde el portal: son idénticos byte a byte (SHA-256). Si ninguno de los dos
 funciona, los archivos se pueden bajar a mano desde el portal y copiar a `data/raw/` con los
 nombres `recorridos_2025.csv` y `usuarios_2025.csv`.
 
