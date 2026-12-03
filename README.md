@@ -72,6 +72,10 @@ Resumen del perfilado (detalle completo en [`docs/calidad_de_datos.md`](docs/cal
 | `estaciones_2025.csv` | una estación | Nombre, dirección y coordenadas canónicos: el registro más reciente con datos completos. |
 | `usuarios_2025.csv` | un usuario | Género, edad (nula si es inválida), fecha y hora de alta, tiene DNI. |
 
+Resultado sobre 2025: 3.156.181 viajes limpios (se descartó 1, sin estación de destino),
+404 estaciones y 192.674 usuarios (119 edades inválidas pasadas a nulo). Todas las reglas
+críticas de validación pasan.
+
 Decisiones principales:
 
 - **Los atributos de estación salen de la tabla de viajes.** Los viajes solo guardan el ID; nombre y

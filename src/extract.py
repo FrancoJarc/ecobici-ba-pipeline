@@ -15,6 +15,7 @@ Diseño:
 import argparse
 import logging
 import shutil
+import time
 import zipfile
 from pathlib import Path
 
@@ -27,17 +28,37 @@ log = logging.getLogger("extract")
 
 CHUNK_BYTES = 1024 * 1024  # 1 MB
 TIMEOUT_S = 60
+REINTENTOS = 3
+# Con el User-Agent por defecto de requests, el CDN de la Ciudad cortó la conexión
+# durante el handshake TLS, mientras que la misma URL descarga bien desde un navegador.
+# Se envía un User-Agent de navegador y se reintenta ante cortes de red.
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+    )
+}
 
 
 def descargar(url: str, destino: Path) -> Path:
     """Descarga `url` en `destino` de forma atómica (temporal + rename)."""
     temporal = destino.with_suffix(destino.suffix + ".part")
-    log.info("Descargando %s", url)
-    with requests.get(url, stream=True, timeout=TIMEOUT_S) as resp:
-        resp.raise_for_status()
-        with open(temporal, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=CHUNK_BYTES):
-                f.write(chunk)
+    for intento in range(1, REINTENTOS + 1):
+        try:
+            log.info("Descargando %s (intento %s/%s)", url, intento, REINTENTOS)
+            with requests.get(url, stream=True, timeout=TIMEOUT_S, headers=HEADERS) as resp:
+                resp.raise_for_status()
+                with open(temporal, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=CHUNK_BYTES):
+                        f.write(chunk)
+            break
+        except requests.RequestException as e:
+            temporal.unlink(missing_ok=True)
+            if intento == REINTENTOS:
+                raise
+            espera = 2 ** intento
+            log.warning("Falló la descarga (%s). Reintento en %s s", e, espera)
+            time.sleep(espera)
     temporal.replace(destino)
     log.info("Guardado %s (%.1f MB)", destino.name, destino.stat().st_size / 1024**2)
     return destino

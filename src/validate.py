@@ -115,7 +115,7 @@ def main() -> None:
 
     for r in resultados:
         estado = "OK  " if r.ok else ("FAIL" if r.critica else "WARN")
-        nivel = logging.INFO if r.ok else logging.ERROR
+        nivel = logging.INFO if r.ok else (logging.ERROR if r.critica else logging.WARNING)
         log.log(nivel, "[%s] %s: %s", estado, r.regla, r.detalle)
 
     fallas = [r for r in resultados if r.critica and not r.ok]
