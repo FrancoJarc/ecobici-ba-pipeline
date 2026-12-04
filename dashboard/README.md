@@ -1,5 +1,7 @@
 # Dashboard
 
+Publicado en [Tableau Public](https://public.tableau.com/app/profile/franco.jarc/viz/ecobici_17964059856840/Dndefaltanbicisycundo).
+
 Tableau Public (web) no se conecta a bases de datos: solo acepta archivos. El dashboard se
 alimenta de seis tablas agregadas, definidas como vistas en
 [`sql/04_marts.sql`](../sql/04_marts.sql) y exportadas a [`data/`](data/) con
@@ -18,11 +20,11 @@ alimenta de seis tablas agregadas, definidas como vistas en
 ## Vistas
 
 **¿Dónde faltan bicis y cuándo?**
-- Mapa de estaciones coloreado por balance neto (rojo: se vacía; azul: se llena), filtrable por franja horaria.
-- Ranking de las estaciones que más bicis pierden y acumulan en cada franja.
+- Mapa de estaciones coloreado por balance neto (naranja: se vacía; azul: se llena), filtrable por franja horaria.
+- Las 10 estaciones con mayor desbalance en la franja elegida, en cualquiera de los dos sentidos.
 - Viajes promedio por hora en días hábiles, fines de semana y feriados.
 
 **¿Qué mueve la demanda y quién se queda?**
 - Viajes diarios de 2025 junto a la precipitación.
-- Viajes por día hábil según la temperatura máxima.
-- Matriz de cohortes: porcentaje de usuarios activos en cada mes posterior al alta, con y sin DNI.
+- Viajes por día hábil según la temperatura máxima, coloreados por condición de lluvia.
+- Matriz de cohortes: porcentaje de usuarios activos en cada mes posterior al alta, filtrable con o sin DNI.

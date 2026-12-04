@@ -6,6 +6,8 @@ modelo y carga en PostgreSQL, análisis en SQL y dashboard en Tableau.
 
 **Datos:** 3,16 millones de viajes de 2025, 286 mil usuarios y 403 estaciones.
 
+**Dashboard:** [Ecobici BA en Tableau Public](https://public.tableau.com/app/profile/franco.jarc/viz/ecobici_17964059856840/Dndefaltanbicisycundo)
+
 ## Problema de negocio
 
 El área que opera Ecobici tiene recursos limitados (camiones de redistribución, mantenimiento y
@@ -39,7 +41,7 @@ Detalle, cifras y recomendaciones: [`docs/hallazgos.md`](docs/hallazgos.md).
 | 3. Limpieza y validación | ✅ [`src/clean.py`](src/clean.py), [`src/validate.py`](src/validate.py) |
 | 4. Modelo y carga en PostgreSQL | ✅ [`sql/`](sql/), [`src/load.py`](src/load.py) |
 | 5. Análisis en SQL | ✅ [`sql/analisis/`](sql/analisis/), [hallazgos](docs/hallazgos.md) |
-| 6. Dashboard en Tableau | 🟡 [datos del dashboard](dashboard/) listos; publicación en curso |
+| 6. Dashboard en Tableau | ✅ [publicado en Tableau Public](https://public.tableau.com/app/profile/franco.jarc/viz/ecobici_17964059856840/Dndefaltanbicisycundo) |
 | 7. Automatización (opcional) | ⏳ |
 
 ## Datos
@@ -131,6 +133,10 @@ falla, la base queda como estaba. Al terminar, compara las filas de cada tabla c
 Las credenciales se leen de `.env`, que no se versiona.
 
 ## Dashboard
+
+[Ver en Tableau Public](https://public.tableau.com/app/profile/franco.jarc/viz/ecobici_17964059856840/Dndefaltanbicisycundo). Dos vistas: **¿Dónde faltan bicis y cuándo?** (mapa del
+balance neto por estación, ranking de desbalance y viajes por hora) y **¿Qué mueve la demanda y
+quién se queda?** (viajes diarios contra lluvia, viajes según temperatura y retención por cohorte).
 
 Tableau Public en el navegador no se conecta a bases de datos, solo a archivos. El dashboard se
 alimenta de seis vistas agregadas (`mart_*`, en [`sql/04_marts.sql`](sql/04_marts.sql)) que se
