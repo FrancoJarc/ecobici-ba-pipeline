@@ -123,6 +123,7 @@ def main() -> None:
                 copiar_csv(conn, tabla, archivos[tabla])
         ejecutar_sql(conn, "02_indices.sql")
         ejecutar_sql(conn, "03_vistas.sql")
+        ejecutar_sql(conn, "04_marts.sql")
         conn.commit()
 
         if not verificar_conteos(conn, args.anio):

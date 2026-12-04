@@ -9,6 +9,8 @@
 -- en la fuente.
 -- El script es idempotente: recrea las tablas en cada carga completa.
 
+DROP VIEW IF EXISTS mart_balance_estacion, mart_demanda_diaria, mart_demanda_hora,
+    mart_cohortes, mart_estaciones_uso, mart_corredores;
 DROP VIEW IF EXISTS vw_viajes_analisis;
 DROP VIEW IF EXISTS vw_calendario;
 DROP TABLE IF EXISTS viajes;

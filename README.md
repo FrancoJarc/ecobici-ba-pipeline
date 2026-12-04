@@ -39,7 +39,7 @@ Detalle, cifras y recomendaciones: [`docs/hallazgos.md`](docs/hallazgos.md).
 | 3. Limpieza y validación | ✅ [`src/clean.py`](src/clean.py), [`src/validate.py`](src/validate.py) |
 | 4. Modelo y carga en PostgreSQL | ✅ [`sql/`](sql/), [`src/load.py`](src/load.py) |
 | 5. Análisis en SQL | ✅ [`sql/analisis/`](sql/analisis/), [hallazgos](docs/hallazgos.md) |
-| 6. Dashboard en Tableau | ⏳ |
+| 6. Dashboard en Tableau | 🟡 datos y diseño listos ([`dashboard/`](dashboard/)); falta publicar |
 | 7. Automatización (opcional) | ⏳ |
 
 ## Datos
@@ -130,6 +130,14 @@ clima_diario (fecha PK), feriados (fecha PK)            (contexto por día)
 falla, la base queda como estaba. Al terminar, compara las filas de cada tabla con las de su CSV.
 Las credenciales se leen de `.env`, que no se versiona.
 
+## Dashboard
+
+Tableau Public en el navegador no se conecta a bases de datos, solo a archivos. El dashboard se
+alimenta de seis vistas agregadas (`mart_*`, en [`sql/04_marts.sql`](sql/04_marts.sql)) que se
+exportan a CSV en [`dashboard/data/`](dashboard/data/). Son de cientos a miles de filas en lugar
+de 3 millones, y cada una responde a una pregunta de negocio. Diseño y armado:
+[`dashboard/README.md`](dashboard/README.md).
+
 ## Estructura del repositorio
 
 ```
@@ -137,7 +145,8 @@ ecobici-ba-pipeline/
 ├── data/
 │   ├── raw/            # Archivos originales, sin modificar (no versionado)
 │   └── processed/      # Datos limpios (no versionado)
-├── docs/               # Problema de negocio y calidad de datos
+├── dashboard/          # Diseño del dashboard y CSV agregados para Tableau Public
+├── docs/               # Problema de negocio, calidad de datos y hallazgos
 ├── notebooks/          # Exploración
 ├── sql/                # Esquema, índices, vistas y consultas de análisis
 ├── src/
@@ -146,7 +155,8 @@ ecobici-ba-pipeline/
 │   ├── profile_raw.py  # Perfilado de los archivos crudos
 │   ├── clean.py        # Limpieza y modelado en tablas
 │   ├── validate.py     # Reglas de calidad previas a la carga
-│   └── load.py         # Carga en PostgreSQL
+│   ├── load.py         # Carga en PostgreSQL
+│   └── export_dashboard.py  # Exporta las vistas mart_* a dashboard/data/
 ├── .env.example        # Variables de entorno necesarias (credenciales de PostgreSQL)
 └── requirements.txt
 ```
@@ -171,6 +181,7 @@ copy .env.example .env                  # completar PGPASSWORD (Linux/Mac: cp)
 python -m src.load --anio 2025          # crea la base y carga las tablas
 
 psql -d ecobici -f sql/analisis/p1_rebalanceo.sql   # o abrir los .sql en pgAdmin
+python -m src.export_dashboard          # CSV agregados para Tableau
 ```
 
 `extract` descarga con `requests` y, si la conexión se corta, reintenta con `curl`. En las
