@@ -8,4 +8,6 @@ CREATE INDEX ix_viajes_usuario          ON viajes (id_usuario, fecha_origen);
 
 ANALYZE estaciones;
 ANALYZE usuarios;
+ANALYZE clima_diario;
+ANALYZE feriados;
 ANALYZE viajes;

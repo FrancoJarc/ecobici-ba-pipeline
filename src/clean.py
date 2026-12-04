@@ -3,11 +3,13 @@
 Uso:
     python -m src.clean --anio 2025
 
-Entradas (data/raw/):   recorridos_AAAA.csv, usuarios_AAAA.csv
+Entradas (data/raw/):   recorridos_AAAA.csv, usuarios_AAAA.csv, clima_AAAA.csv, feriados_AAAA.csv
 Salidas (data/processed/):
     viajes_AAAA.csv      una fila por viaje, solo claves y medidas (tabla de hechos)
     estaciones_AAAA.csv  una fila por estación, con nombre y ubicación canónicos
     usuarios_AAAA.csv    una fila por usuario dado de alta en el año
+    clima_AAAA.csv       una fila por día (temperatura y precipitación)
+    feriados_AAAA.csv    una fila por feriado nacional
 
 Las reglas aplicadas salen del perfilado documentado en docs/calidad_de_datos.md.
 Los recorridos se procesan por chunks para mantener acotado el uso de memoria
@@ -185,12 +187,26 @@ def limpiar_usuarios(anio: int) -> None:
              f"{len(df):,}", int(fuera_de_rango.sum()), EDAD_MIN, EDAD_MAX)
 
 
+def limpiar_externos(anio: int) -> None:
+    """Clima diario y feriados: ya vienen estructurados, solo se tipan y deduplican."""
+    clima = pd.read_csv(RAW_DIR / f"clima_{anio}.csv", parse_dates=["fecha"])
+    clima = clima.drop_duplicates("fecha").sort_values("fecha")
+    clima.to_csv(PROCESSED_DIR / f"clima_{anio}.csv", index=False, date_format="%Y-%m-%d")
+
+    feriados = pd.read_csv(RAW_DIR / f"feriados_{anio}.csv", parse_dates=["fecha"])
+    # Un mismo día puede figurar dos veces (p. ej. feriado y puente): se conserva uno.
+    feriados = feriados.drop_duplicates("fecha").sort_values("fecha")
+    feriados.to_csv(PROCESSED_DIR / f"feriados_{anio}.csv", index=False, date_format="%Y-%m-%d")
+    log.info("Clima: %s días. Feriados: %s", len(clima), len(feriados))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Limpieza de datos de Ecobici.")
     parser.add_argument("--anio", type=int, default=2025)
     args = parser.parse_args()
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     limpiar_usuarios(args.anio)
+    limpiar_externos(args.anio)
     limpiar_recorridos(args.anio)
 
 

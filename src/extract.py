@@ -13,6 +13,8 @@ Diseño:
 """
 
 import argparse
+import csv
+import json
 import logging
 import shutil
 import subprocess
@@ -21,7 +23,7 @@ from pathlib import Path
 
 import requests
 
-from src.config import FUENTES, RAW_DIR
+from src.config import CLIMA_URL, FERIADOS_URL, FUENTES, RAW_DIR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 log = logging.getLogger("extract")
@@ -111,7 +113,40 @@ def extraer_anio(anio: int, forzar: bool = False) -> dict[str, Path]:
         descargar(fuentes["usuarios"], usuarios)
     salidas["usuarios"] = usuarios
 
+    salidas["clima"] = extraer_json_a_csv(
+        CLIMA_URL.format(anio=anio), RAW_DIR / f"clima_{anio}.csv", _filas_clima, forzar)
+    salidas["feriados"] = extraer_json_a_csv(
+        FERIADOS_URL.format(anio=anio), RAW_DIR / f"feriados_{anio}.csv", _filas_feriados, forzar)
     return salidas
+
+
+def _filas_clima(datos: dict) -> list[dict]:
+    d = datos["daily"]
+    return [
+        {"fecha": f, "temp_max": tmax, "temp_min": tmin, "precipitacion_mm": lluvia}
+        for f, tmax, tmin, lluvia in zip(
+            d["time"], d["temperature_2m_max"], d["temperature_2m_min"], d["precipitation_sum"])
+    ]
+
+
+def _filas_feriados(datos: list) -> list[dict]:
+    return [{"fecha": f["fecha"], "tipo": f["tipo"], "nombre": f["nombre"]} for f in datos]
+
+
+def extraer_json_a_csv(url: str, destino: Path, a_filas, forzar: bool) -> Path:
+    """Descarga una API JSON y la guarda como CSV plano."""
+    if destino.exists() and not forzar:
+        log.info("Ya existe %s, se omite (usar --forzar para reemplazar)", destino.name)
+        return destino
+    json_path = descargar(url, destino.with_suffix(".json"))
+    filas = a_filas(json.loads(json_path.read_text(encoding="utf-8")))
+    with open(destino, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(filas[0]))
+        writer.writeheader()
+        writer.writerows(filas)
+    json_path.unlink()
+    log.info("Convertido a %s (%s filas)", destino.name, len(filas))
+    return destino
 
 
 def main() -> None:

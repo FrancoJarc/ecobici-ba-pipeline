@@ -110,6 +110,22 @@ def validar_usuarios(anio: int) -> list[Resultado]:
     ]
 
 
+def validar_externos(anio: int) -> list[Resultado]:
+    clima = pd.read_csv(PROCESSED_DIR / f"clima_{anio}.csv", parse_dates=["fecha"])
+    dias = pd.date_range(f"{anio}-01-01", f"{anio}-12-31")
+    faltantes = len(dias.difference(clima["fecha"]))
+    feriados = pd.read_csv(PROCESSED_DIR / f"feriados_{anio}.csv", parse_dates=["fecha"])
+    return [
+        Resultado("clima: un registro por cada día del año", faltantes == 0,
+                  f"{faltantes} días faltantes"),
+        Resultado("clima: precipitación sin nulos ni negativos",
+                  bool(clima["precipitacion_mm"].ge(0).all()),
+                  f"{int((~clima['precipitacion_mm'].ge(0)).sum())} filas"),
+        Resultado(f"feriados: fechas dentro de {anio}", bool((feriados["fecha"].dt.year == anio).all()),
+                  f"{len(feriados)} feriados"),
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validación de datos limpios de Ecobici.")
     parser.add_argument("--anio", type=int, default=2025)
@@ -118,6 +134,7 @@ def main() -> None:
     resultados, ids_estaciones, ids_no_operativas = validar_estaciones(args.anio)
     resultados += validar_viajes(args.anio, ids_estaciones, ids_no_operativas)
     resultados += validar_usuarios(args.anio)
+    resultados += validar_externos(args.anio)
 
     for r in resultados:
         estado = "OK  " if r.ok else ("FAIL" if r.critica else "WARN")

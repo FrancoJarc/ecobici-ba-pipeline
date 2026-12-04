@@ -18,6 +18,17 @@ acciones de captación) y necesita decidir dónde y cuándo asignarlos. El proye
 
 Detalle de cada pregunta, métricas, alcance y limitaciones: [`docs/problema_de_negocio.md`](docs/problema_de_negocio.md).
 
+## Hallazgos principales
+
+- **Uso laboral:** un día hábil tiene 2,4 veces más viajes que un fin de semana, con el pico a las 17-19 h.
+- **Desbalance predecible:** Constitución y Retiro pierden hasta 17 bicis por día en el pico de la
+  mañana y Puerto Madero las acumula; a la tarde el flujo se invierte. Pasa en más del 90 % de los días hábiles.
+- **La lluvia fuerte (≥ 10 mm) reduce la demanda un 45 %** frente a días secos del mismo mes.
+- **Retención baja:** el 70 % de los usuarios nuevos hace un viaje en su primer mes, pero solo el
+  10 % sigue activo a los tres meses.
+
+Detalle, cifras y recomendaciones: [`docs/hallazgos.md`](docs/hallazgos.md).
+
 ## Estado
 
 | Etapa | Estado |
@@ -27,7 +38,7 @@ Detalle de cada pregunta, métricas, alcance y limitaciones: [`docs/problema_de_
 | 2. Extracción | ✅ [`src/extract.py`](src/extract.py) |
 | 3. Limpieza y validación | ✅ [`src/clean.py`](src/clean.py), [`src/validate.py`](src/validate.py) |
 | 4. Modelo y carga en PostgreSQL | ✅ [`sql/`](sql/), [`src/load.py`](src/load.py) |
-| 5. Análisis en SQL | ⏳ |
+| 5. Análisis en SQL | ✅ [`sql/analisis/`](sql/analisis/), [hallazgos](docs/hallazgos.md) |
 | 6. Dashboard en Tableau | ⏳ |
 | 7. Automatización (opcional) | ⏳ |
 
@@ -37,7 +48,8 @@ Detalle de cada pregunta, métricas, alcance y limitaciones: [`docs/problema_de_
 |--------|-----------|--------------|
 | [Bicicletas públicas – recorridos](https://data.buenosaires.gob.ar/dataset/bicicletas-publicas) | Un registro por viaje: estaciones de origen y destino, horarios, duración, usuario, modelo de bici, género. | 3.156.182 viajes |
 | [Bicicletas públicas – usuarios](https://data.buenosaires.gob.ar/dataset/bicicletas-publicas) | Usuarios dados de alta en el año: edad, género, fecha de alta. | 192.674 usuarios |
-| Clima y feriados (previsto) | Variables externas para explicar la demanda (P2). | — |
+| [Open-Meteo](https://open-meteo.com/) (archivo histórico) | Temperatura máxima, mínima y precipitación diarias en el centro de la Ciudad. | 365 días |
+| [ArgentinaDatos](https://argentinadatos.com/) | Feriados nacionales. | 20 feriados |
 
 ### Decisiones sobre los datos
 
@@ -102,6 +114,7 @@ Esquema estrella simple:
 estaciones (id_estacion PK) ◄── viajes.id_estacion_origen
                             ◄── viajes.id_estacion_destino
 usuarios   (id_usuario PK)   ··· viajes.id_usuario   (sin FK: solo contiene las altas del año)
+clima_diario (fecha PK), feriados (fecha PK)            (contexto por día)
 ```
 
 - [`sql/01_schema.sql`](sql/01_schema.sql): tablas con claves primarias, foráneas y `CHECK`s que
@@ -109,8 +122,9 @@ usuarios   (id_usuario PK)   ··· viajes.id_usuario   (sin FK: solo contiene l
   operativas con ubicación).
 - [`sql/02_indices.sql`](sql/02_indices.sql): índices por fecha, estación y usuario, que son
   los cortes de las preguntas de negocio.
-- [`sql/03_vistas.sql`](sql/03_vistas.sql): `vw_viajes_analisis`, la base del análisis. Excluye
-  viajes con duración inválida y los de estaciones no operativas.
+- [`sql/03_vistas.sql`](sql/03_vistas.sql): `vw_viajes_analisis`, la base del análisis, que
+  excluye viajes con duración inválida y los de estaciones no operativas; `vw_calendario`, con el
+  tipo de día (hábil, fin de semana, feriado) y el clima de cada fecha.
 
 `load.py` recrea el esquema y carga las tres tablas con `COPY` en una única transacción: si algo
 falla, la base queda como estaba. Al terminar, compara las filas de cada tabla con las de su CSV.
@@ -148,13 +162,15 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows  (Linux/Mac: source .venv/bin/activate)
 pip install -r requirements.txt
 
-python -m src.extract --anio 2025       # descarga a data/raw/
+python -m src.extract --anio 2025       # descarga viajes, usuarios, clima y feriados a data/raw/
 python -m src.profile_raw --anio 2025   # perfilado de los archivos crudos
 python -m src.clean --anio 2025         # genera data/processed/
 python -m src.validate --anio 2025      # controles de calidad
 
 copy .env.example .env                  # completar PGPASSWORD (Linux/Mac: cp)
 python -m src.load --anio 2025          # crea la base y carga las tablas
+
+psql -d ecobici -f sql/analisis/p1_rebalanceo.sql   # o abrir los .sql en pgAdmin
 ```
 
 `extract` descarga con `requests` y, si la conexión se corta, reintenta con `curl`. En las

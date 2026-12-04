@@ -3,15 +3,19 @@
 --   estaciones  dimensión (FK desde viajes, origen y destino)
 --   usuarios    altas del año; sin FK desde viajes porque solo cubre a los usuarios
 --               registrados en el año (49 % de los viajeros 2025)
+--   clima_diario, feriados  contexto por día para el análisis de demanda
 --
 -- Los timestamps son hora local de Buenos Aires, sin zona horaria, tal como vienen
 -- en la fuente.
 -- El script es idempotente: recrea las tablas en cada carga completa.
 
 DROP VIEW IF EXISTS vw_viajes_analisis;
+DROP VIEW IF EXISTS vw_calendario;
 DROP TABLE IF EXISTS viajes;
 DROP TABLE IF EXISTS estaciones;
 DROP TABLE IF EXISTS usuarios;
+DROP TABLE IF EXISTS clima_diario;
+DROP TABLE IF EXISTS feriados;
 
 CREATE TABLE estaciones (
     id_estacion   INTEGER PRIMARY KEY,
@@ -30,6 +34,19 @@ CREATE TABLE usuarios (
     edad        SMALLINT CHECK (edad BETWEEN 15 AND 90),
     fecha_alta  TIMESTAMP NOT NULL,
     tiene_dni   BOOLEAN
+);
+
+CREATE TABLE clima_diario (
+    fecha             DATE PRIMARY KEY,
+    temp_max          NUMERIC(4, 1),
+    temp_min          NUMERIC(4, 1),
+    precipitacion_mm  NUMERIC(5, 1) CHECK (precipitacion_mm >= 0)
+);
+
+CREATE TABLE feriados (
+    fecha   DATE PRIMARY KEY,
+    tipo    TEXT NOT NULL,
+    nombre  TEXT NOT NULL
 );
 
 CREATE TABLE viajes (

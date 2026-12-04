@@ -22,6 +22,18 @@ FUENTES = {
     },
 }
 
+# Fuentes externas para explicar la demanda (pregunta P2).
+# Clima diario histórico de Open-Meteo para el centro de la Ciudad (sin API key).
+CLIMA_URL = (
+    "https://archive-api.open-meteo.com/v1/archive"
+    "?latitude=-34.6037&longitude=-58.3816"
+    "&start_date={anio}-01-01&end_date={anio}-12-31"
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum"
+    "&timezone=America%2FArgentina%2FBuenos_Aires"
+)
+# Feriados nacionales (API comunitaria ArgentinaDatos).
+FERIADOS_URL = "https://api.argentinadatos.com/v1/feriados/{anio}"
+
 # Rectángulo que contiene a la Ciudad de Buenos Aires, para validar coordenadas.
 LAT_CABA = (-34.75, -34.50)
 LON_CABA = (-58.55, -58.30)

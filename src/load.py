@@ -32,8 +32,15 @@ log = logging.getLogger("load")
 
 SQL_DIR = ROOT_DIR / "sql"
 CHUNK_BYTES = 1024 * 1024
-# Orden de carga: las dimensiones antes que la tabla de hechos (claves foráneas).
-TABLAS = ["estaciones", "usuarios", "viajes"]
+# Tabla -> prefijo del CSV en data/processed. Orden de carga: dimensiones antes que
+# la tabla de hechos (claves foráneas).
+TABLAS = {
+    "estaciones": "estaciones",
+    "usuarios": "usuarios",
+    "clima_diario": "clima",
+    "feriados": "feriados",
+    "viajes": "viajes",
+}
 
 
 def parametros_conexion() -> dict:
@@ -88,7 +95,7 @@ def verificar_conteos(conn: psycopg.Connection, anio: int) -> bool:
     ok = True
     for tabla in TABLAS:
         en_base = conn.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(tabla))).fetchone()[0]
-        en_csv = contar_filas_csv(PROCESSED_DIR / f"{tabla}_{anio}.csv")
+        en_csv = contar_filas_csv(PROCESSED_DIR / f"{TABLAS[tabla]}_{anio}.csv")
         estado = "OK" if en_base == en_csv else "DIFERENCIA"
         ok &= en_base == en_csv
         log.info("[%s] %s: %s filas en la base, %s en el CSV", estado, tabla, f"{en_base:,}", f"{en_csv:,}")
@@ -100,7 +107,7 @@ def main() -> None:
     parser.add_argument("--anio", type=int, default=2025)
     args = parser.parse_args()
 
-    archivos = {t: PROCESSED_DIR / f"{t}_{args.anio}.csv" for t in TABLAS}
+    archivos = {t: PROCESSED_DIR / f"{prefijo}_{args.anio}.csv" for t, prefijo in TABLAS.items()}
     faltantes = [str(p) for p in archivos.values() if not p.exists()]
     if faltantes:
         sys.exit(f"No existen los archivos limpios: {faltantes}. Correr antes src.clean y src.validate.")

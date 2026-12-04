@@ -31,7 +31,7 @@ P1 a P3 son el núcleo del análisis. P4 es secundaria y se aborda si el tiempo 
 
 - **Período:** año calendario 2025 completo (verificado: 12 meses, del 01/01 al 31/12).
 - **Fuentes:** recorridos 2025 y usuarios 2025 (portal de datos abiertos de la Ciudad).
-  Fuentes externas previstas: clima diario y feriados nacionales (P2).
+  Fuentes externas: clima diario (Open-Meteo) y feriados nacionales (ArgentinaDatos), para P2.
 - **Fuera de alcance:** stock real de bicicletas por estación (no está publicado). El
   desbalance de P1 se infiere de los flujos, no del inventario, y se documenta como limitación.
 
