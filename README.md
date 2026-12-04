@@ -26,7 +26,7 @@ Detalle de cada pregunta, métricas, alcance y limitaciones: [`docs/problema_de_
 | 1. Entendimiento y perfilado de datos | ✅ [hallazgos](docs/calidad_de_datos.md) |
 | 2. Extracción | ✅ [`src/extract.py`](src/extract.py) |
 | 3. Limpieza y validación | ✅ [`src/clean.py`](src/clean.py), [`src/validate.py`](src/validate.py) |
-| 4. Modelo y carga en PostgreSQL | ⏳ |
+| 4. Modelo y carga en PostgreSQL | ✅ [`sql/`](sql/), [`src/load.py`](src/load.py) |
 | 5. Análisis en SQL | ⏳ |
 | 6. Dashboard en Tableau | ⏳ |
 | 7. Automatización (opcional) | ⏳ |
@@ -94,6 +94,28 @@ fechas dentro del año, integridad referencial con estaciones, los 12 meses con 
 y advertencias (duraciones fuera de rango, edades nulas, coordenadas fuera de CABA). Si falla una
 regla crítica, termina con código 1 para que nada posterior cargue datos inválidos.
 
+## Modelo y carga en PostgreSQL
+
+Esquema estrella simple:
+
+```
+estaciones (id_estacion PK) ◄── viajes.id_estacion_origen
+                            ◄── viajes.id_estacion_destino
+usuarios   (id_usuario PK)   ··· viajes.id_usuario   (sin FK: solo contiene las altas del año)
+```
+
+- [`sql/01_schema.sql`](sql/01_schema.sql): tablas con claves primarias, foráneas y `CHECK`s que
+  repiten en la base las reglas de la validación (fechas coherentes, edad en rango, estaciones
+  operativas con ubicación).
+- [`sql/02_indices.sql`](sql/02_indices.sql): índices por fecha, estación y usuario, que son
+  los cortes de las preguntas de negocio.
+- [`sql/03_vistas.sql`](sql/03_vistas.sql): `vw_viajes_analisis`, la base del análisis. Excluye
+  viajes con duración inválida y los de estaciones no operativas.
+
+`load.py` recrea el esquema y carga las tres tablas con `COPY` en una única transacción: si algo
+falla, la base queda como estaba. Al terminar, compara las filas de cada tabla con las de su CSV.
+Las credenciales se leen de `.env`, que no se versiona.
+
 ## Estructura del repositorio
 
 ```
@@ -103,20 +125,21 @@ ecobici-ba-pipeline/
 │   └── processed/      # Datos limpios (no versionado)
 ├── docs/               # Problema de negocio y calidad de datos
 ├── notebooks/          # Exploración
-├── sql/                # DDL y consultas de análisis
+├── sql/                # Esquema, índices, vistas y consultas de análisis
 ├── src/
 │   ├── config.py       # Rutas y URLs de las fuentes
 │   ├── extract.py      # Descarga de datos (idempotente)
 │   ├── profile_raw.py  # Perfilado de los archivos crudos
 │   ├── clean.py        # Limpieza y modelado en tablas
-│   └── validate.py     # Reglas de calidad previas a la carga
+│   ├── validate.py     # Reglas de calidad previas a la carga
+│   └── load.py         # Carga en PostgreSQL
 ├── .env.example        # Variables de entorno necesarias (credenciales de PostgreSQL)
 └── requirements.txt
 ```
 
 ## Cómo reproducirlo
 
-Requiere Python 3.10+.
+Requiere Python 3.10+ y PostgreSQL 14+.
 
 ```bash
 git clone https://github.com/FrancoJarc/ecobici-ba-pipeline.git
@@ -129,6 +152,9 @@ python -m src.extract --anio 2025       # descarga a data/raw/
 python -m src.profile_raw --anio 2025   # perfilado de los archivos crudos
 python -m src.clean --anio 2025         # genera data/processed/
 python -m src.validate --anio 2025      # controles de calidad
+
+copy .env.example .env                  # completar PGPASSWORD (Linux/Mac: cp)
+python -m src.load --anio 2025          # crea la base y carga las tablas
 ```
 
 `extract` descarga con `requests` y, si la conexión se corta, reintenta con `curl`. En las
