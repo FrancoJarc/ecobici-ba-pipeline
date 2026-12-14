@@ -4,7 +4,7 @@ Pipeline de datos de punta a punta sobre el sistema de bicicletas públicas de l
 Buenos Aires: extracción desde el portal de datos abiertos, limpieza y validación en Python,
 modelo y carga en PostgreSQL, análisis en SQL y dashboard en Tableau.
 
-**Datos:** 3,16 millones de viajes de 2025, 286 mil usuarios y 403 estaciones.
+**Datos:** 3,16 millones de viajes de 2025, hechos por 286 mil usuarios en 403 estaciones.
 
 **Dashboard:** [Ecobici BA en Tableau Public](https://public.tableau.com/app/profile/franco.jarc/viz/ecobici_17964059856840/Dndefaltanbicisycundo)
 
@@ -29,20 +29,36 @@ Detalle de cada pregunta, métricas, alcance y limitaciones: [`docs/problema_de_
 - **Retención baja:** el 70 % de los usuarios nuevos hace un viaje en su primer mes, pero solo el
   10 % sigue activo a los tres meses.
 
-Detalle, cifras y recomendaciones: [`docs/hallazgos.md`](docs/hallazgos.md).
+## Recomendaciones
 
-## Estado
+| Hallazgo | Recomendación |
+|----------|---------------|
+| El desbalance se repite todos los días hábiles en las mismas estaciones | Ruta fija de redistribución antes de las 7 h (Puerto Madero → Constitución y Retiro) y la inversa antes de las 16 h, unas 30 bicis por turno. |
+| Con lluvia fuerte, fines de semana e invierno la demanda cae entre 45 % y 60 % | Concentrar en esos momentos el mantenimiento y el retiro de bicis para reparación. |
+| La caída de usuarios ocurre entre el primer viaje y el mes siguiente | Acción de activación en la segunda semana tras el alta (recordatorio o beneficio por el segundo y tercer viaje). |
+| Los usuarios sin DNI casi no se retienen | Medirlos aparte: mezclarlos con residentes distorsiona la métrica de retención. |
 
-| Etapa | Estado |
-|-------|--------|
-| 0. Problema de negocio y selección de datos | ✅ |
-| 1. Entendimiento y perfilado de datos | ✅ [hallazgos](docs/calidad_de_datos.md) |
-| 2. Extracción | ✅ [`src/extract.py`](src/extract.py) |
-| 3. Limpieza y validación | ✅ [`src/clean.py`](src/clean.py), [`src/validate.py`](src/validate.py) |
-| 4. Modelo y carga en PostgreSQL | ✅ [`sql/`](sql/), [`src/load.py`](src/load.py) |
-| 5. Análisis en SQL | ✅ [`sql/analisis/`](sql/analisis/), [hallazgos](docs/hallazgos.md) |
-| 6. Dashboard en Tableau | ✅ [publicado en Tableau Public](https://public.tableau.com/app/profile/franco.jarc/viz/ecobici_17964059856840/Dndefaltanbicisycundo) |
-| 7. Automatización (opcional) | ⏳ |
+Detalle, cifras y supuestos: [`docs/hallazgos.md`](docs/hallazgos.md).
+
+## Pipeline
+
+```
+Portal de datos abiertos BA ─┐
+Open-Meteo (clima) ──────────┼─► extract.py ─► clean.py ─► validate.py ─► load.py ─► PostgreSQL
+ArgentinaDatos (feriados) ───┘     data/raw/    data/processed/   (reglas)     (COPY)      │
+                                                                                            ├─► sql/analisis/   → docs/hallazgos.md
+                                                                                            └─► vistas mart_* ─► export_dashboard.py ─► Tableau Public
+```
+
+| Paso | Qué hace | Código |
+|------|----------|--------|
+| Extracción | Descarga viajes, usuarios, clima y feriados; idempotente | [`src/extract.py`](src/extract.py) |
+| Perfilado | Detecta problemas de calidad en los archivos crudos | [`src/profile_raw.py`](src/profile_raw.py), [informe](docs/calidad_de_datos.md) |
+| Limpieza | Tipos, IDs, duraciones, dimensión de estaciones, flags | [`src/clean.py`](src/clean.py) |
+| Validación | Reglas críticas que frenan la carga si fallan | [`src/validate.py`](src/validate.py) |
+| Carga | Esquema estrella en PostgreSQL, en una transacción | [`sql/`](sql/), [`src/load.py`](src/load.py) |
+| Análisis | Una consulta por pregunta de negocio | [`sql/analisis/`](sql/analisis/) |
+| Dashboard | Vistas agregadas exportadas a Tableau Public | [`dashboard/`](dashboard/) |
 
 ## Datos
 
@@ -78,13 +94,14 @@ Resumen del perfilado (detalle completo en [`docs/calidad_de_datos.md`](docs/cal
 
 ## Limpieza y validación
 
-`clean.py` aplica las reglas definidas en el perfilado y genera tres tablas en `data/processed/`:
+`clean.py` aplica las reglas definidas en el perfilado y genera las tablas de `data/processed/`:
 
 | Tabla | Grano | Contenido |
 |-------|-------|-----------|
 | `viajes_2025.csv` | un viaje | Claves (recorrido, estaciones, usuario), fechas, duración en segundos, modelo, género y dos flags: `es_ida_vuelta` y `duracion_valida`. |
 | `estaciones_2025.csv` | una estación | Nombre, dirección y coordenadas canónicos: el registro más reciente con datos completos. |
 | `usuarios_2025.csv` | un usuario | Género, edad (nula si es inválida), fecha y hora de alta, tiene DNI. |
+| `clima_2025.csv`, `feriados_2025.csv` | un día | Temperatura y precipitación diarias; feriados nacionales. |
 
 Resultado sobre 2025: 3.156.181 viajes limpios (se descartó 1, sin estación de destino),
 404 estaciones y 192.674 usuarios (119 edades inválidas pasadas a nulo). Todas las reglas
@@ -128,7 +145,7 @@ clima_diario (fecha PK), feriados (fecha PK)            (contexto por día)
   excluye viajes con duración inválida y los de estaciones no operativas; `vw_calendario`, con el
   tipo de día (hábil, fin de semana, feriado) y el clima de cada fecha.
 
-`load.py` recrea el esquema y carga las tres tablas con `COPY` en una única transacción: si algo
+`load.py` recrea el esquema y carga las cinco tablas con `COPY` en una única transacción: si algo
 falla, la base queda como estaba. Al terminar, compara las filas de cada tabla con las de su CSV.
 Las credenciales se leen de `.env`, que no se versiona.
 
@@ -153,7 +170,6 @@ ecobici-ba-pipeline/
 │   └── processed/      # Datos limpios (no versionado)
 ├── dashboard/          # CSV agregados que alimentan el dashboard de Tableau Public
 ├── docs/               # Problema de negocio, calidad de datos y hallazgos
-├── notebooks/          # Exploración
 ├── sql/                # Esquema, índices, vistas y consultas de análisis
 ├── src/
 │   ├── config.py       # Rutas y URLs de las fuentes
@@ -200,6 +216,20 @@ nombres `recorridos_2025.csv` y `usuarios_2025.csv`.
 `extract` es idempotente: si los archivos ya existen no los vuelve a descargar (`--forzar` para
 reemplazarlos). La descarga se hace a un archivo temporal y se renombra al terminar, así un corte
 de red no deja un archivo incompleto con el nombre final.
+
+## Limitaciones
+
+- No hay datos de stock por estación: el desbalance se infiere de los flujos de viajes. Indica
+  dónde hacen falta bicis, no cuántas faltaron realmente.
+- Un solo año: no se puede separar estacionalidad de tendencia.
+- El análisis de retención cubre solo a los usuarios dados de alta en 2025.
+- El clima es un único punto (centro de la Ciudad) para toda la red, y el efecto de la
+  temperatura está mezclado con la estación del año.
+
+## Próximos pasos
+
+- Orquestar el pipeline (por ejemplo, con Airflow) para procesar cada mes nuevo que publica el portal.
+- Sumar 2024 para comparar años y separar tendencia de estacionalidad.
 
 ## Stack
 
